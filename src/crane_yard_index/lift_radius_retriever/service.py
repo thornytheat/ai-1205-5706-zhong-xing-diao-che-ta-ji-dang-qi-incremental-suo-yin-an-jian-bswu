@@ -7,6 +7,7 @@ import json
 import math
 from typing import Any
 
+from crane_yard_index.gust_bulletin_ledger.service import WeatherBulletinService
 from crane_yard_index.jib_lock_tombstone.service import SafetyTombstoneService
 from crane_yard_index.tonnage_postings_seg.contracts import PostingEntry
 from crane_yard_index.tonnage_postings_seg.service import TonnagePostingsService
@@ -55,9 +56,11 @@ class LiftRadiusRetrieverService:
         postings_service: TonnagePostingsService,
         tombstone_service: SafetyTombstoneService,
         config: RetrieverConfig | None = None,
+        weather_service: WeatherBulletinService | None = None,
     ) -> None:
         self._postings = postings_service
         self._tombstones = tombstone_service
+        self._weather = weather_service
         self._config = config or RetrieverConfig()
         self._epoch_id: int = 0
         self._upstream_config_hash: str = "init"
@@ -88,6 +91,7 @@ class LiftRadiusRetrieverService:
     def retrieve(self, query: LiftQuery) -> RetrievalResponse:
         """Retrieve, safety-filter, fuse, calibrate, and evaluate crane candidates."""
         eff_hash = self.combined_config_hash
+        weather_ver = self._weather.bulletin_version if self._weather is not None else 0
         q_sig = hashlib.sha256(
             json.dumps(
                 {
@@ -103,6 +107,7 @@ class LiftRadiusRetrieverService:
                     "att": query.attachment_query,
                     "k": query.top_k,
                     "rel": list(query.relevant_crane_ids),
+                    "wxv": weather_ver,
                 },
                 sort_keys=True,
             ).encode("utf-8")
@@ -120,6 +125,7 @@ class LiftRadiusRetrieverService:
                 metrics=cached.metrics,
                 cache_hit=True,
                 debug_notes=cached.debug_notes,
+                weather_version=cached.weather_version,
             )
 
         segment = self._postings.get_current_segment()
@@ -136,6 +142,7 @@ class LiftRadiusRetrieverService:
                 metrics=empty_metrics,
                 cache_hit=False,
                 debug_notes=("NO_ACTIVE_SEGMENT",),
+                weather_version=weather_ver,
             )
 
         # Cross-city physical reach + load-chart filter (city filter is soft via distance score)
@@ -156,10 +163,26 @@ class LiftRadiusRetrieverService:
                 blocked_cranes[entry.crane_id] = ("SCHEDULE_WINDOW_UNAVAILABLE",)
                 continue
 
+            # Weather bulletin gate: once a city has any bulletin, resolved station
+            # forecasts are authoritative and coverage gaps/emergency stops fail closed.
+            wind_grade_for_check = query.forecast_wind_grade
+            if self._weather is not None:
+                adjudication = self._weather.adjudicate_lift(
+                    city_code=query.target_city,
+                    req_window=query.req_window,
+                    crane_wind_limit=entry.max_wind_grade,
+                )
+                if adjudication.enforced:
+                    if adjudication.blocked:
+                        blocked_cranes[entry.crane_id] = adjudication.reason_codes
+                        continue
+                    if adjudication.max_wind_grade is not None:
+                        wind_grade_for_check = adjudication.max_wind_grade
+
             is_blocked, reasons = self._tombstones.is_crane_blocked(
                 crane_id=entry.crane_id,
                 req_window=query.req_window,
-                forecast_wind_grade=query.forecast_wind_grade,
+                forecast_wind_grade=wind_grade_for_check,
                 lmi_cert_expiry_ts=entry.lmi_cert_expiry_ts,
                 crane_max_wind_grade=entry.max_wind_grade,
             )
@@ -193,6 +216,7 @@ class LiftRadiusRetrieverService:
                 metrics=metrics,
                 cache_hit=False,
                 debug_notes=("NO_ELIGIBLE_CRANES_AFTER_GATING",),
+                weather_version=weather_ver,
             )
             self._query_cache[cache_key] = resp
             return resp
@@ -249,6 +273,7 @@ class LiftRadiusRetrieverService:
             blocked_cranes=blocked_cranes,
             metrics=metrics,
             cache_hit=False,
+            weather_version=weather_ver,
         )
         self._query_cache[cache_key] = resp
         return resp

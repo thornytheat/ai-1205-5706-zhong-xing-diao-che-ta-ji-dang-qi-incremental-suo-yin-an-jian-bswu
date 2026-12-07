@@ -23,6 +23,8 @@ ROUTE_CATALOG = [
     {"method": "GET", "path": "/api/v1/cranes/epoch/current", "summary": "Inspect active epoch and segment stats"},
     {"method": "POST", "path": "/api/v1/cranes/retrieve", "summary": "Retrieve ranked cranes with RRF+Z-score+IPS"},
     {"method": "POST", "path": "/api/v1/cranes/rollback", "summary": "Execute LMI fault withdrawal rollback"},
+    {"method": "POST", "path": "/api/v1/cranes/weather/bulletins", "summary": "Ingest weather forecast corrections and retractions"},
+    {"method": "POST", "path": "/api/v1/cranes/weather/adjudicate", "summary": "Rule which lift sub-windows current forecasts support"},
     {"method": "GET", "path": "/api/v1/cranes/receipts", "summary": "List and audit hash-chained epoch receipts"},
     {"method": "POST", "path": "/api/v1/cranes/pipeline/demo", "summary": "Run sample_data end-to-end demo"},
 ]
@@ -164,6 +166,35 @@ class CraneApiHandler(BaseHTTPRequestHandler):
                         expected_epoch=(None if expected is None else int(expected)),
                     )
                     self._send_json(HTTPStatus.OK, res)
+                    return
+
+                if path == "/api/v1/cranes/weather/bulletins":
+                    bulletins = payload.get("bulletins")
+                    if not isinstance(bulletins, list):
+                        self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "MISSING_BULLETINS_LIST"})
+                        return
+                    batch_id = str(payload.get("batch_id", "wx-api-batch"))
+                    self._send_json(
+                        HTTPStatus.OK,
+                        self.pipeline.ingest_weather_bulletins(batch_id=batch_id, raw_bulletins=bulletins),
+                    )
+                    return
+
+                if path == "/api/v1/cranes/weather/adjudicate":
+                    city_code = str(payload.get("city_code", "")).strip()
+                    if not city_code:
+                        self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "MISSING_CITY_CODE"})
+                        return
+                    limit_raw = payload.get("crane_wind_limit")
+                    self._send_json(
+                        HTTPStatus.OK,
+                        self.pipeline.adjudicate_weather_window(
+                            city_code=city_code,
+                            req_start_ts=int(payload["req_start_ts"]),
+                            req_end_ts=int(payload["req_end_ts"]),
+                            crane_wind_limit=(None if limit_raw is None else int(limit_raw)),
+                        ),
+                    )
                     return
 
                 if path == "/api/v1/cranes/pipeline/demo":

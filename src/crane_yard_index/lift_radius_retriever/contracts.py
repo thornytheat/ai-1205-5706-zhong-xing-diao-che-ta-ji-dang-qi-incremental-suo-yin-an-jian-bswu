@@ -73,7 +73,7 @@ class RetrievalMetrics:
 
 @dataclass(frozen=True)
 class RetrievalResponse:
-    """Complete retrieval result bound to (epoch_id, config_hash)."""
+    """Complete retrieval result bound to (epoch_id, config_hash, weather_version)."""
 
     query_id: str
     epoch_id: int
@@ -83,3 +83,4 @@ class RetrievalResponse:
     metrics: RetrievalMetrics
     cache_hit: bool = False
     debug_notes: tuple[str, ...] = field(default_factory=tuple)
+    weather_version: int = 0

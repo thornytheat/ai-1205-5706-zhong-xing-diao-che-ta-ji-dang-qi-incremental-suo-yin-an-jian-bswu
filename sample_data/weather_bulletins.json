@@ -1,0 +1,172 @@
+{
+  "scenario_queries": [
+    {
+      "query_id": "Q-WX-SH-01",
+      "target_city": "SH",
+      "target_lat": 31.2200,
+      "target_lon": 121.4900,
+      "required_tonnage_t": 180.0,
+      "lift_radius_m": 24.0,
+      "min_reach_m": 100.0,
+      "req_start_ts": 1765005000,
+      "req_end_ts": 1765040000,
+      "forecast_wind_grade": 5,
+      "attachment_query": "盾构吊装扁担 变幅副臂 超起配重",
+      "top_k": 5,
+      "relevant_crane_ids": ["XCA-1200-SH01", "QUY-400-SH07"]
+    },
+    {
+      "query_id": "Q-WX-BJ-01",
+      "target_city": "BJ",
+      "target_lat": 39.9000,
+      "target_lon": 116.4000,
+      "required_tonnage_t": 50.0,
+      "lift_radius_m": 14.0,
+      "min_reach_m": 60.0,
+      "req_start_ts": 1765005000,
+      "req_end_ts": 1765040000,
+      "forecast_wind_grade": 5,
+      "attachment_query": "市政管片快装副臂",
+      "top_k": 5,
+      "relevant_crane_ids": ["STC-100-BJ06"]
+    }
+  ],
+  "bulletin_batches": [
+    {
+      "batch_id": "wx-routine-1",
+      "bulletins": [
+        {
+          "bulletin_id": "WX-SH-1001",
+          "kind": "FORECAST",
+          "station_id": "SH-QP-01",
+          "city_code": "SH",
+          "target_window": {"start_ts": 1764996000, "end_ts": 1765092000},
+          "wind_grade": 5,
+          "issued_seq": 1001,
+          "issued_ts": 1764990000
+        },
+        {
+          "bulletin_id": "WX-BJ-2001",
+          "kind": "FORECAST",
+          "station_id": "BJ-DX-02",
+          "city_code": "BJ",
+          "target_window": {"start_ts": 1764996000, "end_ts": 1765092000},
+          "wind_grade": 5,
+          "issued_seq": 2001,
+          "issued_ts": 1764990000
+        }
+      ]
+    },
+    {
+      "batch_id": "wx-correction-high",
+      "bulletins": [
+        {
+          "bulletin_id": "WX-SH-1002",
+          "kind": "CORRECTION",
+          "station_id": "SH-QP-01",
+          "city_code": "SH",
+          "target_window": {"start_ts": 1765032000, "end_ts": 1765056000},
+          "wind_grade": 8,
+          "issued_seq": 1002,
+          "issued_ts": 1765020000,
+          "references": "WX-SH-1001",
+          "reason_code": "CONVECTIVE_GUST_UPGRADE"
+        }
+      ]
+    },
+    {
+      "batch_id": "wx-correction-low",
+      "bulletins": [
+        {
+          "bulletin_id": "WX-SH-1003",
+          "kind": "CORRECTION",
+          "station_id": "SH-QP-01",
+          "city_code": "SH",
+          "target_window": {"start_ts": 1765032000, "end_ts": 1765056000},
+          "wind_grade": 4,
+          "issued_seq": 1003,
+          "issued_ts": 1765029000,
+          "references": "WX-SH-1002",
+          "reason_code": "GUST_FRONT_WEAKENED"
+        }
+      ]
+    },
+    {
+      "batch_id": "wx-late-old",
+      "bulletins": [
+        {
+          "bulletin_id": "WX-SH-0999",
+          "kind": "FORECAST",
+          "station_id": "SH-QP-01",
+          "city_code": "SH",
+          "target_window": {"start_ts": 1764996000, "end_ts": 1765092000},
+          "wind_grade": 7,
+          "issued_seq": 999,
+          "issued_ts": 1764980000
+        }
+      ]
+    },
+    {
+      "batch_id": "wx-emergency-stop",
+      "bulletins": [
+        {
+          "bulletin_id": "WX-SH-9001",
+          "kind": "EMERGENCY_STOP",
+          "station_id": "SH-QP-01",
+          "city_code": "SH",
+          "target_window": {"start_ts": 1765020000, "end_ts": 1765060000},
+          "issued_seq": 1004,
+          "issued_ts": 1765030000,
+          "reason_code": "TYPHOON_EMERGENCY_STOP"
+        }
+      ]
+    },
+    {
+      "batch_id": "wx-routine-refresh",
+      "bulletins": [
+        {
+          "bulletin_id": "WX-SH-1006",
+          "kind": "FORECAST",
+          "station_id": "SH-QP-01",
+          "city_code": "SH",
+          "target_window": {"start_ts": 1764996000, "end_ts": 1765092000},
+          "wind_grade": 5,
+          "issued_seq": 1005,
+          "issued_ts": 1765038000
+        }
+      ]
+    },
+    {
+      "batch_id": "wx-emergency-cancel",
+      "bulletins": [
+        {
+          "bulletin_id": "WX-SH-9002",
+          "kind": "EMERGENCY_CANCEL",
+          "station_id": "SH-QP-01",
+          "city_code": "SH",
+          "target_window": {"start_ts": 1765020000, "end_ts": 1765060000},
+          "issued_seq": 1006,
+          "issued_ts": 1765045000,
+          "references": "WX-SH-9001",
+          "reason_code": "TYPHOON_WARNING_LIFTED"
+        }
+      ]
+    },
+    {
+      "batch_id": "wx-retraction",
+      "bulletins": [
+        {
+          "bulletin_id": "WX-BJ-2002",
+          "kind": "RETRACTION",
+          "station_id": "BJ-DX-02",
+          "city_code": "BJ",
+          "target_window": {"start_ts": 1765010000, "end_ts": 1765050000},
+          "issued_seq": 2002,
+          "issued_ts": 1765048000,
+          "references": "WX-BJ-2001",
+          "reason_code": "RADAR_OUTAGE_DATA_UNRELIABLE"
+        }
+      ]
+    }
+  ]
+}

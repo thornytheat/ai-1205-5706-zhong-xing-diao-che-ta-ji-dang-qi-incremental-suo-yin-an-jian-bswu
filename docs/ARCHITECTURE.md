@@ -15,6 +15,7 @@
 | `幅度载荷检索融合` | 执行幅重/距离/BM25 多路召回融合、校准与指标评估 | `src/crane_yard_index/lift_radius_retriever/contracts.py` `src/crane_yard_index/lift_radius_retriever/radius_matcher.py` `src/crane_yard_index/lift_radius_retriever/service.py` | `tests/test_lift_radius_retriever.py` |
 | `力矩器撤排回滚` | 识别 LMI 异常突发并生成撤排清单与紧急安全规则 | `src/crane_yard_index/moment_fault_rollback/contracts.py` `src/crane_yard_index/moment_fault_rollback/fault_reverter.py` `src/crane_yard_index/moment_fault_rollback/service.py` | `tests/test_moment_fault_rollback.py` |
 | `世代回执账本` | 追加 SHA-256 哈希链式回执并校验世代单调性 | `src/crane_yard_index/crane_epoch_receipt/contracts.py` `src/crane_yard_index/crane_epoch_receipt/dispatch_ledger.py` `src/crane_yard_index/crane_epoch_receipt/service.py` | `tests/test_crane_epoch_receipt.py` |
+| `气象预报台账` | 接收气象站预报更正/撤回与紧急停机销号，顺序无关解析逐段风级并裁定吊装支撑时段 | `src/crane_yard_index/gust_bulletin_ledger/contracts.py` `src/crane_yard_index/gust_bulletin_ledger/bulletin_resolver.py` `src/crane_yard_index/gust_bulletin_ledger/service.py` | `tests/test_gust_bulletin_ledger.py` |
 
 ## 关键工程约束与不变量
 
@@ -28,3 +29,6 @@
 | INV-06 | 查询无相关真值吊车或空候选集：显式标注 `EMPTY_RELEVANT` 并将空集剔除宏平均分母 | `src/crane_yard_index/lift_radius_retriever/radius_matcher.py:179` | `tests/test_lift_radius_retriever.py::TestLiftRadiusRetriever::test_empty_relevant_cranes_safe_metrics` |
 | INV-07 | 异构幅重/距离/BM25 直接线性相加：Z-Score 校准 + RRF 秩融合 + IPS 逆倾向位置纠偏 | `src/crane_yard_index/lift_radius_retriever/radius_matcher.py:143` | `tests/test_lift_radius_retriever.py::TestLiftRadiusRetriever::test_channel_scaling_invariance_and_ips_debiasing` |
 | INV-08 | 世代切换或超参修改后缓存陈旧：缓存键绑定 `(epoch_id, config_hash)` 并在变更时立即失效 | `src/crane_yard_index/tonnage_postings_seg/service.py:63` | `tests/test_tonnage_postings_seg.py::TestTonnagePostingsSeg::test_cache_invalidation_on_epoch_and_config_change` |
+| INV-09 | 晚到旧预报覆盖已生效更正：全集合顺序无关解析，显式引用作废 + `issued_seq` 最大者优先 | `src/crane_yard_index/gust_bulletin_ledger/bulletin_resolver.py:139` | `tests/test_gust_bulletin_ledger.py::TestOrderIndependentResolution::test_late_old_forecast_cannot_overwrite_effective_correction` |
+| INV-10 | 常规气象刷新误销紧急停机：应急车道独立解析，仅 `EMERGENCY_CANCEL` 可销号 | `src/crane_yard_index/gust_bulletin_ledger/bulletin_resolver.py:200` | `tests/test_gust_bulletin_ledger.py::TestEmergencyStopLane::test_emergency_stop_survives_routine_refresh_until_cancelled` |
+| INV-11 | 预报撤回后缺报时段误派：逐段裁定覆盖缺口封闭停派，安检版本绑定查询缓存即时失效 | `src/crane_yard_index/gust_bulletin_ledger/bulletin_resolver.py:242` | `tests/test_gust_bulletin_ledger.py::TestDispatchQueryIntegration::test_retraction_stops_lift_even_when_just_dispatchable` |

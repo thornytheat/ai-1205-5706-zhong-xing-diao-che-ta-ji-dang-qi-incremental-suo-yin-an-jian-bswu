@@ -43,7 +43,15 @@ $$\text{LogSumExp}(x / T) = x_{\max} + \ln \sum_j \exp(x_j / T - x_{\max}), \qua
 - 当查询 `relevant_crane_ids` 非空时计算 `NDCG@K`、`MRR`、`Recall@K`，状态记为 `OK`（无候选时为 `NO_CANDIDATES`）。
 - 当查询 `relevant_crane_ids` 为空时，禁止除零或输出虚高分值：返回 `status="EMPTY_RELEVANT"`、各指标为 `0.0`，并在批次汇总中剔除空集查询分母、单列 `empty_relevant_count`。
 
-## 3. 世代切换、缓存失效与账本不变量
+## 3. 气象预报台账与吊装风级裁定
+
+- **报文种类（`WeatherBulletin.kind`）**：`FORECAST`（原始预报）、`CORRECTION`（更正）、`RETRACTION`（撤回）、`EMERGENCY_STOP`（紧急停机）、`EMERGENCY_CANCEL`（销号）。目标时段一律为半开区间 `[start_ts, end_ts)`；`FORECAST`/`CORRECTION` 必须携带 `0..17` 的整数 `wind_grade`；`CORRECTION`/`RETRACTION`/`EMERGENCY_CANCEL` 必须显式 `references` 被处置报文。
+- **顺序无关解析**：解析始终基于台账全集合重算，与到达顺序无关。`CORRECTION`/`RETRACTION` 在交集上作废被引用的常规车道报文；`EMERGENCY_CANCEL` 仅销号 `EMERGENCY_STOP`；跨车道引用被忽略并记诊断。同一基本时段上取 `issued_seq` 最大者（平手取 `bulletin_id` 大者）为权威风级，因此晚到的旧预报记录不能覆盖已生效的更正。悬空引用（被引用报文尚未到达）被容忍并记录 `dangling_references`。
+- **常规刷新与紧急停机**：例行预报刷新仅作用于常规车道；未销号的 `EMERGENCY_STOP` 在刷新后仍有效，直至 `EMERGENCY_CANCEL` 销号。
+- **逐段裁定（`adjudicate_lift`）**：吊装时段按预报/应急边界切分为 `SUPPORTED`（含权威风级与来源报文）、`COVERAGE_GAP`（缺报时段）与 `EMERGENCY_STOP` 基本段。应急停机优先于风级覆盖；缺报时段封闭停派（`FORECAST_COVERAGE_GAP`）；段风级超过吊车限值输出 `FORECAST_WIND_GRADE_EXCEEDED`。横跨新旧预报的同一项吊装，裁定结果逐段列出原预报仍能支撑的子时段。城市台账为空时门控不启用，回退查询自带风级。
+- **安检版本与派车失效**：`bulletin_version` 单调递增，绑定进检索缓存键与查询响应；规则更新后，旧版本查询结果不得再用于派车。已证实风级安全的档期随版本推进即时恢复可派。
+
+## 4. 世代切换、缓存失效与账本不变量
 
 - **SQLite WAL 乐观锁**：`yard_epoch_switcher` 在 `BEGIN IMMEDIATE` 写锁内校验 `active_epoch_id == expected_epoch`；陈旧提交抛出 `StaleEpochError`（HTTP 409）并立即 `ROLLBACK`。
 - **世代与配置缓存键**：`tonnage_postings_seg`、`jib_lock_tombstone` 与 `lift_radius_retriever` 的缓存均绑定 `(epoch_id, config_hash)`，任一世代推进/回滚或超参变更即触发缓存失效重算。

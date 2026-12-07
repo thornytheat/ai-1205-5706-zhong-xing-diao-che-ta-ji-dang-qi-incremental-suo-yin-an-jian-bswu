@@ -36,6 +36,9 @@ def build_parser() -> argparse.ArgumentParser:
     deg_p = sub.add_parser("degraded", help="Run dirty/degraded scenarios across all TRAPs")
     deg_p.add_argument("--sample-dir", default=None, help="Override sample_data directory")
 
+    wx_p = sub.add_parser("weather", help="Run weather forecast correction/retraction scenario")
+    wx_p.add_argument("--sample-dir", default=None, help="Override sample_data directory")
+
     query_p = sub.add_parser("query", help="Index sample fleet and run a single query JSON")
     query_p.add_argument("--query-file", required=True, help="Path to query JSON file")
     query_p.add_argument("--sample-dir", default=None, help="Override sample_data directory")
@@ -60,6 +63,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = pipe.run_demo(sample_dir=args.sample_dir)
         elif args.command == "degraded":
             result = pipe.run_degraded_scenarios(sample_dir=args.sample_dir)
+        elif args.command == "weather":
+            result = pipe.run_weather_scenario(sample_dir=args.sample_dir)
         elif args.command == "query":
             pipe.run_demo(sample_dir=args.sample_dir)
             q_payload = json.loads(Path(args.query_file).read_text(encoding="utf-8"))

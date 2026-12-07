@@ -11,6 +11,7 @@ from crane_yard_index.boom_fleet_ingest.contracts import ScheduleWindow
 from crane_yard_index.boom_fleet_ingest.service import FleetIngestService
 from crane_yard_index.core.yard_wal import compute_payload_hash, read_json_file
 from crane_yard_index.crane_epoch_receipt.service import CraneEpochReceiptService
+from crane_yard_index.gust_bulletin_ledger.service import WeatherBulletinService
 from crane_yard_index.jib_lock_tombstone.service import SafetyTombstoneService
 from crane_yard_index.lift_radius_retriever.contracts import LiftQuery, RetrieverConfig
 from crane_yard_index.lift_radius_retriever.service import LiftRadiusRetrieverService
@@ -112,11 +113,15 @@ class CraneYardPipeline:
         self.tombstone_svc = SafetyTombstoneService(
             default_wind_limit=int(safety_cfg.get("default_wind_limit_grade", 6))
         )
+        self.weather_svc = WeatherBulletinService(
+            default_wind_limit=int(safety_cfg.get("default_wind_limit_grade", 6))
+        )
         self.epoch_svc = EpochSwitcherService(state_dir=state_dir)
         self.retriever_svc = LiftRadiusRetrieverService(
             postings_service=self.postings_svc,
             tombstone_service=self.tombstone_svc,
             config=_build_retriever_config(self.raw_config),
+            weather_service=self.weather_svc,
         )
         self.rollback_svc = MomentFaultRollbackService(
             epoch_service=self.epoch_svc,
@@ -210,6 +215,67 @@ class CraneYardPipeline:
             "rejected_rules": list(snap.rejected_rules),
         }
 
+    def ingest_weather_bulletins(
+        self,
+        batch_id: str,
+        raw_bulletins: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Accept forecast corrections/retractions at the safety intake and invalidate stale queries."""
+        res = self.weather_svc.ingest_bulletins(raw_bulletins, batch_id=batch_id)
+        if res.accepted_count:
+            # Rule update: query results computed under the old bulletin version
+            # must no longer be usable for dispatch.
+            epoch = self.epoch_svc.current_epoch()
+            self.retriever_svc.apply_epoch_propagation(
+                epoch.epoch_id,
+                compute_payload_hash({"cfg": epoch.config_hash, "wxv": res.bulletin_version})[:16],
+            )
+        return {
+            "batch_id": res.batch_id,
+            "accepted_count": res.accepted_count,
+            "rejected_count": res.rejected_count,
+            "rejected": [
+                {"bulletin_id": r.bulletin_id, "reason_code": r.reason_code, "detail": r.detail}
+                for r in res.rejected
+            ],
+            "dangling_references": list(res.dangling_references),
+            "bulletin_version": res.bulletin_version,
+            "cities": list(res.city_codes),
+        }
+
+    def adjudicate_weather_window(
+        self,
+        city_code: str,
+        req_start_ts: int,
+        req_end_ts: int,
+        crane_wind_limit: int | None = None,
+    ) -> dict[str, Any]:
+        """Rule which sub-windows of a lift the current forecasts still support."""
+        adj = self.weather_svc.adjudicate_lift(
+            city_code=city_code,
+            req_window=ScheduleWindow(start_ts=int(req_start_ts), end_ts=int(req_end_ts)),
+            crane_wind_limit=crane_wind_limit,
+        )
+        return {
+            "city_code": adj.city_code,
+            "req_window": [adj.req_window.start_ts, adj.req_window.end_ts],
+            "enforced": adj.enforced,
+            "blocked": adj.blocked,
+            "reason_codes": list(adj.reason_codes),
+            "max_wind_grade": adj.max_wind_grade,
+            "bulletin_version": adj.bulletin_version,
+            "segments": [
+                {
+                    "window": [s.window.start_ts, s.window.end_ts],
+                    "state": s.state,
+                    "wind_grade": s.wind_grade,
+                    "source_bulletin_id": s.source_bulletin_id,
+                    "reason_code": s.reason_code,
+                }
+                for s in adj.segments
+            ],
+        }
+
     def run_queries(self, raw_queries: list[dict[str, Any]]) -> dict[str, Any]:
         """Execute lift dispatch queries and compute safe aggregated retrieval metrics."""
         responses = []
@@ -223,6 +289,7 @@ class CraneYardPipeline:
                     "query_id": resp.query_id,
                     "epoch_id": resp.epoch_id,
                     "config_hash": resp.config_hash,
+                    "weather_version": resp.weather_version,
                     "cache_hit": resp.cache_hit,
                     "candidates": [asdict(c) for c in resp.candidates],
                     "blocked_cranes": {k: list(v) for k, v in resp.blocked_cranes.items()},
@@ -299,6 +366,72 @@ class CraneYardPipeline:
             "rollback": rollback_summary,
             "post_rollback_search": post_rollback_search,
             "ledger_audit": asdict(audit),
+        }
+
+    def run_weather_scenario(self, sample_dir: str | Path | None = None) -> dict[str, Any]:
+        """Exercise forecast corrections, retractions, emergency stops, and gap fail-closed gating."""
+        sdir = Path(sample_dir) if sample_dir else default_project_root() / "sample_data"
+        fleet_data = json.loads((sdir / "crane_fleet_events.json").read_text(encoding="utf-8"))
+        safety_data = json.loads((sdir / "lmi_safety_rules.json").read_text(encoding="utf-8"))
+        wx_data = json.loads((sdir / "weather_bulletins.json").read_text(encoding="utf-8"))
+
+        ingest_summary = self.ingest_and_publish(
+            batch_id=fleet_data["batch_id"],
+            raw_events=fleet_data["events"],
+        )
+        safety_summary = self.apply_safety_rules(safety_data["safety_rules"], replace=True)
+
+        queries = {q["query_id"]: q for q in wx_data["scenario_queries"]}
+        sh_q = queries["Q-WX-SH-01"]
+        bj_q = queries["Q-WX-BJ-01"]
+        batches = {b["batch_id"]: b["bulletins"] for b in wx_data["bulletin_batches"]}
+        steps: dict[str, Any] = {}
+
+        # 1. Routine forecasts arrive: lifts dispatchable under safety version 1.
+        steps["ingest_routine"] = self.ingest_weather_bulletins("wx-routine-1", batches["wx-routine-1"])
+        steps["initial_dispatch"] = self.run_queries([sh_q, bj_q])
+
+        # 2. Correction raising wind above crane ratings blocks dispatch.
+        steps["ingest_correction_high"] = self.ingest_weather_bulletins("wx-correction-high", batches["wx-correction-high"])
+        steps["correction_blocks"] = self.run_queries([sh_q])
+
+        # 3. Correction proving safe wind restores the schedule promptly; the system
+        #    rules which sub-windows the original forecast still supports.
+        steps["ingest_correction_low"] = self.ingest_weather_bulletins("wx-correction-low", batches["wx-correction-low"])
+        steps["correction_restores"] = self.run_queries([sh_q])
+        steps["cross_forecast_adjudication"] = self.adjudicate_weather_window(
+            "SH", sh_q["req_start_ts"], sh_q["req_end_ts"]
+        )
+
+        # 4. A late-arriving old forecast record cannot overwrite effective corrections.
+        steps["ingest_late_old"] = self.ingest_weather_bulletins("wx-late-old", batches["wx-late-old"])
+        steps["late_old_ignored"] = self.run_queries([sh_q])
+
+        # 5. An un-cancelled emergency stop survives the routine forecast refresh.
+        steps["ingest_emergency_stop"] = self.ingest_weather_bulletins("wx-emergency-stop", batches["wx-emergency-stop"])
+        steps["emergency_blocks"] = self.run_queries([sh_q])
+        steps["ingest_routine_refresh"] = self.ingest_weather_bulletins("wx-routine-refresh", batches["wx-routine-refresh"])
+        steps["emergency_survives_refresh"] = self.run_queries([sh_q])
+
+        # 6. Cancelling (销号) the emergency stop restores dispatch.
+        steps["ingest_emergency_cancel"] = self.ingest_weather_bulletins("wx-emergency-cancel", batches["wx-emergency-cancel"])
+        steps["emergency_cancelled_restores"] = self.run_queries([sh_q])
+
+        # 7. After a retraction, a lift spanning the coverage gap is stopped even
+        #    though the same query just returned dispatchable (cached) vehicles.
+        steps["bj_dispatchable_before_retraction"] = self.run_queries([bj_q, bj_q])
+        steps["ingest_retraction"] = self.ingest_weather_bulletins("wx-retraction", batches["wx-retraction"])
+        steps["retraction_gap_stops"] = self.run_queries([bj_q])
+        steps["retraction_adjudication"] = self.adjudicate_weather_window(
+            "BJ", bj_q["req_start_ts"], bj_q["req_end_ts"], crane_wind_limit=6
+        )
+
+        return {
+            "mode": "weather",
+            "ingest": {"accepted_count": ingest_summary["accepted_count"], "epoch_id": ingest_summary["epoch_id"]},
+            "safety": {"grounded_cranes": safety_summary["grounded_cranes"]},
+            "steps": steps,
+            "final_bulletin_version": self.weather_svc.bulletin_version,
         }
 
     def run_degraded_scenarios(self, sample_dir: str | Path | None = None) -> dict[str, Any]:

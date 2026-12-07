@@ -21,6 +21,7 @@
 | 幅度载荷检索融合 | 执行幅重/距离/BM25 多路召回融合、校准与指标评估 | `POST /api/v1/cranes/retrieve` | `src/crane_yard_index/lift_radius_retriever/contracts.py` `src/crane_yard_index/lift_radius_retriever/radius_matcher.py` `src/crane_yard_index/lift_radius_retriever/service.py` | `tests/test_lift_radius_retriever.py` |
 | 力矩器撤排回滚 | 识别 LMI 异常突发并生成撤排清单与紧急安全规则 | `POST /api/v1/cranes/rollback` | `src/crane_yard_index/moment_fault_rollback/contracts.py` `src/crane_yard_index/moment_fault_rollback/fault_reverter.py` `src/crane_yard_index/moment_fault_rollback/service.py` | `tests/test_moment_fault_rollback.py` |
 | 世代回执账本 | 追加 SHA-256 哈希链式回执并校验世代单调性 | `GET /api/v1/cranes/receipts` | `src/crane_yard_index/crane_epoch_receipt/contracts.py` `src/crane_yard_index/crane_epoch_receipt/dispatch_ledger.py` `src/crane_yard_index/crane_epoch_receipt/service.py` | `tests/test_crane_epoch_receipt.py` |
+| 气象预报台账 | 接收预报更正/撤回与紧急停机销号，顺序无关解析逐段风级并裁定吊装支撑时段 | `POST /api/v1/cranes/weather/bulletins` `POST /api/v1/cranes/weather/adjudicate` | `src/crane_yard_index/gust_bulletin_ledger/contracts.py` `src/crane_yard_index/gust_bulletin_ledger/bulletin_resolver.py` `src/crane_yard_index/gust_bulletin_ledger/service.py` | `tests/test_gust_bulletin_ledger.py` |
 
 ## 3. 边界条件与可靠性设计
 
@@ -36,6 +37,9 @@
 | 空集与零正样本安全评测 | 查询无相关真值吊车或空候选集；直觉处理易导致：计算 `DCG / IDCG` 触发 `ZeroDivisionError` 或返回虚高 1.0 | 显式标注 `EMPTY_RELEVANT` 并将空集剔除宏平均分母 | `src/crane_yard_index/lift_radius_retriever/radius_matcher.py:179` | `tests/test_lift_radius_retriever.py::TestLiftRadiusRetriever::test_empty_relevant_cranes_safe_metrics` |
 | 多路异构分数融合与位置纠偏 | 异构幅重/距离/BM25 直接线性相加；直觉处理易导致：BM25 常数放缩导致单一通道垄断排序及首屏偏置 | Z-Score 校准 + RRF 秩融合 + IPS 逆倾向位置纠偏 | `src/crane_yard_index/lift_radius_retriever/radius_matcher.py:143` | `tests/test_lift_radius_retriever.py::TestLiftRadiusRetriever::test_channel_scaling_invariance_and_ips_debiasing` |
 | 版本与参数变更缓存自动失效 | 世代切换或超参修改后缓存陈旧；直觉处理易导致：继续命中旧分桶/旧墓碑/旧检索排序缓存 | 缓存键绑定 `(epoch_id, config_hash)` 并在变更时立即失效 | `src/crane_yard_index/tonnage_postings_seg/service.py:63` | `tests/test_tonnage_postings_seg.py::TestTonnagePostingsSeg::test_cache_invalidation_on_epoch_and_config_change` |
+| 晚到旧预报覆盖已生效更正 | 气象站报文乱序/重放到达；直觉处理易导致：按到达顺序应用导致旧预报覆盖更正 | 全集合顺序无关解析：显式引用作废 + `issued_seq` 最大者优先 | `src/crane_yard_index/gust_bulletin_ledger/bulletin_resolver.py:139` | `tests/test_gust_bulletin_ledger.py::TestOrderIndependentResolution::test_resolution_independent_of_arrival_order` |
+| 常规气象刷新误销紧急停机 | 例行预报整批刷新覆盖应急规则；直觉处理易导致：未销号的紧急停机被静默移除 | 应急车道独立解析，仅 `EMERGENCY_CANCEL` 可销号，跨车道引用忽略 | `src/crane_yard_index/gust_bulletin_ledger/bulletin_resolver.py:200` | `tests/test_gust_bulletin_ledger.py::TestEmergencyStopLane::test_emergency_stop_survives_routine_refresh_until_cancelled` |
+| 预报撤回后缺报时段误派 | 撤回造成预报覆盖缺口；直觉处理易导致：沿用撤回前可派结果继续派车 | 逐段裁定覆盖缺口封闭停派，安检版本单调递增并绑定查询缓存 | `src/crane_yard_index/gust_bulletin_ledger/bulletin_resolver.py:242` | `tests/test_gust_bulletin_ledger.py::TestDispatchQueryIntegration::test_retraction_stops_lift_even_when_just_dispatchable` |
 
 ## 4. 核心不变式与一致性约束
 
