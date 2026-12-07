@@ -1,0 +1,45 @@
+{
+  "safety_rules": [
+    {
+      "rule_id": "LMI-RULE-201",
+      "crane_id": "QAY-350-CD05",
+      "reason_code": "LMI_CALIBRATION_EXPIRED",
+      "ground_start_ts": 1765010000,
+      "ground_end_ts": 1765060000,
+      "wind_grade_threshold": 5,
+      "severity": 90,
+      "source": "lmi_annual_check"
+    },
+    {
+      "rule_id": "WIND-RULE-202",
+      "crane_id": "QAY-350-CD05",
+      "reason_code": "WIND_GRADE_EXCEEDED",
+      "ground_start_ts": 1765040000,
+      "ground_end_ts": 1765075000,
+      "wind_grade_threshold": 5,
+      "severity": 80,
+      "source": "yard_anemometer"
+    },
+    {
+      "rule_id": "JIB-RULE-203",
+      "crane_id": "STC-100-BJ06",
+      "reason_code": "JIB_PIN_LOCKOUT",
+      "ground_start_ts": 1765090000,
+      "ground_end_ts": 1765120000,
+      "wind_grade_threshold": 6,
+      "severity": 70,
+      "source": "boom_sensor"
+    }
+  ],
+  "fault_alerts": [
+    {
+      "alert_id": "ALERT-LMI-901",
+      "detected_ts": 1765012000,
+      "reason_code": "LMI_SENSOR_DRIFT",
+      "crane_ids": ["QAY-350-CD05"],
+      "fault_window": {"start_ts": 1765010000, "end_ts": 1765065000},
+      "target_revert_epoch": 1,
+      "severity": "CRITICAL"
+    }
+  ]
+}

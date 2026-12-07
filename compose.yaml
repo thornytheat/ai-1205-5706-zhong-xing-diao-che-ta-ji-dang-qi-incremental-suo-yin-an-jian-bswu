@@ -1,0 +1,13 @@
+services:
+  crane-yard-index:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-18606}:8000"
+    environment:
+      CRANE_INDEX_HOST: "0.0.0.0"
+      CRANE_INDEX_PORT: "8000"
+      CRANE_INDEX_STATE_DIR: "/tmp/crane_yard_index_state"
+      CRANE_INDEX_CONFIG: "/app/configs/crane_index_config.json"
+    restart: unless-stopped

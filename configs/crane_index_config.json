@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "tonnage_buckets_t": [50, 100, 200, 350, 500, 800, 1200],
+  "boom_tiers_m": [36, 52, 72, 96, 120],
+  "jib_tiers_m": [0, 18, 36, 54, 72],
+  "bm25": {
+    "k1": 1.4,
+    "b": 0.75
+  },
+  "fusion": {
+    "rrf_k": 60,
+    "ips_gamma": 0.85,
+    "weights": {
+      "capacity_margin": 0.45,
+      "distance_decay": 0.30,
+      "attachment_bm25": 0.25
+    },
+    "distance_half_life_km": 180.0
+  },
+  "safety": {
+    "default_wind_limit_grade": 6,
+    "lmi_grace_hours": 0,
+    "fault_burst_threshold": 2
+  },
+  "calibration": {
+    "softmax_temperature": 1.0,
+    "decimal_precision": 50
+  }
+}

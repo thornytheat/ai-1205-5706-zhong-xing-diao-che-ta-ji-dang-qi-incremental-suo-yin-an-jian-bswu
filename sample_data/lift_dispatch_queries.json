@@ -1,0 +1,49 @@
+{
+  "queries": [
+    {
+      "query_id": "Q-SH-SHIELD-01",
+      "target_city": "SH",
+      "target_lat": 31.2200,
+      "target_lon": 121.4900,
+      "required_tonnage_t": 180.0,
+      "lift_radius_m": 24.0,
+      "min_reach_m": 100.0,
+      "req_start_ts": 1765005000,
+      "req_end_ts": 1765040000,
+      "forecast_wind_grade": 5,
+      "attachment_query": "盾构吊装扁担 变幅副臂 超起配重",
+      "top_k": 5,
+      "relevant_crane_ids": ["QUY-400-SH07", "SCC-8000-NJ02", "XCA-1200-SH01"]
+    },
+    {
+      "query_id": "Q-SH-BRIDGE-02",
+      "target_city": "SH",
+      "target_lat": 31.2300,
+      "target_lon": 121.4700,
+      "required_tonnage_t": 220.0,
+      "lift_radius_m": 32.0,
+      "min_reach_m": 120.0,
+      "req_start_ts": 1765043200,
+      "req_end_ts": 1765075000,
+      "forecast_wind_grade": 6,
+      "attachment_query": "风电超起装置 副臂变幅塔臂 超级配重托盘",
+      "top_k": 5,
+      "relevant_crane_ids": ["XCA-1200-SH01", "SCC-8000-NJ02"]
+    },
+    {
+      "query_id": "Q-EMPTY-HEAVY-03",
+      "target_city": "BJ",
+      "target_lat": 39.9000,
+      "target_lon": 116.4000,
+      "required_tonnage_t": 900.0,
+      "lift_radius_m": 45.0,
+      "min_reach_m": 160.0,
+      "req_start_ts": 1765005000,
+      "req_end_ts": 1765040000,
+      "forecast_wind_grade": 5,
+      "attachment_query": "核电穹顶超大型吊具",
+      "top_k": 5,
+      "relevant_crane_ids": []
+    }
+  ]
+}
